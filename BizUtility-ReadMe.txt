@@ -25,6 +25,11 @@ BcsQuery - запрос КМ и данных веса из БД Bizerba (BCT2DB)
 ftpServer - IP этикетировщика
 FtpPort - FTP порт этикетировщика
 DmWorkFolder - рабочая папка диармарк
+Brain2Ip - IP Brain2
+Brain2Port - порт Brain2
+GlpName - имя этикетировщика (для автоматической очистки буфера уникальных данных)
+AutoClear - автоматическая очистка буфера уникальных данных (при наличии лицензии Brain2.Professional)
+License - используемая лицензия (2DB | Capture)
 
 DmDbConnection - строка подключения в БД Диармарк
 Bct2DbConnection - строка подключения в БД Bizerba
@@ -34,13 +39,17 @@ Bct2DbConnection - строка подключения в БД Bizerba
     <appSettings>
 		<add key="DmQuery" value="SELECT kod_KM from sklad AS s LEFT JOIN orders as o ON s.id_orders=o.id WHERE id_global_orders=@ID_ORDER" />
         <add key="BcsQuery" value="SELECT INSERT_TIMEDATA, DEVICE,GL19, PD00, GT32, GT61, GT62, GT63 FROM Filter2 WHERE INSERT_TIMEDATA >= CAST(GETDATE() as DATE) AND GT32=@GTIN" />
-		<add key="ftpServer" value="10.5.11.151" />
+		<add key="FtpServer" value="10.5.11.151" />
 		<add key="FtpPort" value="21" />
 		<add key="DmWorkFolder" value="C:\DIAR\DIARMARK" />
-		<add key="CurrentGTIN" value="04610453391370" />
+		<add key="Brain2Ip" value="10.5.2.171" />
+		<add key="Brain2Port" value="9998" />
+		<add key="GlpName" value="GLP-1" />
+		<add key="AutoClear" value="false" />
+		<add key="License" value="Capture" />
 	</appSettings>  
     <connectionStrings>
-		<add name="DmDbConnection" connectionString="Server='SMYARMED';Database='crux';User Id='diar';Password='123';Trusted_Connection=True;TrustServerCertificate=True;Integrated Security=False;"/>
+		<add name="DmDbConnection" connectionString="Server='10.5.2.170';Database='crux_prom';User Id='diar';Password='123';Trusted_Connection=True;TrustServerCertificate=True;Integrated Security=False;"/>
 		<!--add name="Bct2DbConnection" connectionString="Server='sgisov3\SQLEXPRESS';Database='BCT2DB';User Id='sa';Password='Qwerty12345678';"/-->
 		<add name="Bct2DbConnection" connectionString="Server='SMYARMED';Database='BCT2DB';User Id='diar';Password='123';;Trusted_Connection=True;TrustServerCertificate=True;Integrated Security=False;"/>
 	</connectionStrings>  

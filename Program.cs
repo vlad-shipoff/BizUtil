@@ -4,6 +4,7 @@ using Microsoft.Data.SqlTypes;
 using System;
 using System.Configuration;
 using System.Data;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -22,21 +23,26 @@ namespace BizUtil
     {
         static string bcsConnectionString;
         static string dmConnectionString;
-        static string ftpServer;
+        public static string ftpServer;
         static string ftpPort;
         static string dmWorkFolder;
         static string bcsQuery;
         static string dmQuery;
-        static string orderNumber;
+        public static string orderNumber;
         static string gtin;
         public static string brain2Ip;
+        public static string brain2Port;
+        public static string connectServiceIp;
         static string glpName;
         static string license;
         static bool autoClear;
+        static string plu;
+        static string prodDate;
 
         static async Task Main(string[] args)
         {
-            string result = "";
+            //string result = "";
+            //var result;
             List<string> codes;
             List<PackageCaptureData> weights = new List<PackageCaptureData>();
 
@@ -47,51 +53,59 @@ namespace BizUtil
             }
             try
             {
-                ToLog("Старт программы");
-                ToLog("GetConfiguration");
+                //ToLog("Старт программы");
+                //ToLog("GetConfiguration");
                 GetConfiguration();
-                ToLog("GetOrderNumber");
+                ToLog("Старт программы\nGetOrderNumber");
                 GetOrderNumber();
 
                 if (args[0] == "-put")  // отправка кодов
                 {
                     ToLog("GetCodes");
-                    codes = GetCodes();
-                    if (codes != null)
-                    {
-                        if (codes.Count > 0)
-                        {
-                            ToLog("GenerateFileContent");
-                            string fileContext = GenerateFileContent(codes);
-                            if (autoClear) ClearBuffer();  // _connect.BRAIN Professional ?
+                    //codes = GetCodes();
+
+                    //if (codes != null)
+                    //{
+                        //if (codes.Count > 0)
+                       // {
+                        //   ToLog("GenerateFileContent");
+                        //   string fileContext = GenerateFileContent(codes);
+                        string fileContext = dmWorkFolder + "\\bizerba_files\\" + orderNumber + ".txt";  //GenerateFileContent(codes);
+
+                        if (autoClear) await ClearBuffer();  // _connect.BRAIN Professional ?
+
                             ToLog("UploadFile");
                             UploadFile(fileContext);
-                        }
-                    }
+                    //CodesOn();
+                     //   }
+                   // }
                 }
                 else        // генерация .json
                 {
+                    ToLog($"Лицензия: {license}");
                     if (license == "Capture")  // 
                     {
-                        //----------------------------------------------------------
-                        string fileName = "CaptureData2.json";
+                        //----------------------------------------------------------                        //string fileName = "CaptureData2.json";
 
-                        using (FileStream fileStream = System.IO.File.OpenRead(fileName))
-                        {
-                            Encoding encoding = Encoding.UTF8;
+                        //using (FileStream fileStream = System.IO.File.OpenRead(fileName))
+                        //{
+                        //    Encoding encoding = Encoding.UTF8;
 
-                            using (StreamReader streamReader = new StreamReader(fileStream, encoding))
-                            result = streamReader.ReadToEnd();  // Читать поток и конвертировать его в строку
-                            string wstr = "u001D";
-                            result = result.Replace("@1D", $"\\{wstr}");
-                        }
+                        //    using (StreamReader streamReader = new StreamReader(fileStream, encoding))
+                        //    result = streamReader.ReadToEnd();  // Читать поток и конвертировать его в строку
+                        //    string wstr = "u001D";
+                        //    result = result.Replace("@1D", $"\\{wstr}");
+                        //}
+
                         //----------------------------------------------------------
                         CaptureService captureService = new CaptureService($"http://{Program.brain2Ip}:9997/api/v1/");
-                        ToLog("GetCaptureData");
-                        //result = captureService.GetCaptureData().ToString();
-                        if (result.Length > 50)
-                            weights = captureService.ExtractCaptureData(result);
-                        else ToLog("GetCaptureData: ошибка получения данных!");
+                        ToLog($"GetCaptureData {Program.brain2Ip}" );
+                        var result = await captureService.GetCaptureData();//.ToString();
+                        Thread.Sleep(1000);
+                        ToLog($"result.length = {result.ToString().Length}\n {result.ToString()}");
+                        if (result.ToString().Length > 50)
+                            weights = captureService.ExtractCaptureData(result.ToString());
+                        else throw new Exception("GetCaptureData: ошибка получения данных!");
                     }
                     else            // 2DB
                     {
@@ -102,8 +116,8 @@ namespace BizUtil
                     {
                         SaveJson(weights);
                         ToLog($"SaveJson: сохранено записей {weights.Count()}");
-
                     }
+                    await CodesOff();
                 }
             }
             catch (Exception ex)
@@ -125,14 +139,16 @@ namespace BizUtil
                 bcsQuery = ConfigurationManager.AppSettings["BcsQuery"].ToString();
                 //gtin = ConfigurationManager.AppSettings["CurrentGTIN"].ToString().Substring(1, 12);   // 
                 brain2Ip = ConfigurationManager.AppSettings["Brain2Ip"].ToString();   // 
+                brain2Port = ConfigurationManager.AppSettings["Brain2Port"].ToString();   // Capture IP для получения данных
+                connectServiceIp = ConfigurationManager.AppSettings["ConnectServiceIp"].ToString();   // ConnectService/ConnectBrain IP для связи с этикетировщиками
                 glpName = ConfigurationManager.AppSettings["GlpName"].ToString();   // 
-                autoClear = Boolean.Parse(ConfigurationManager.AppSettings["AutoClear"].ToString());   // _connect.Brain Professional ?
+                autoClear = Boolean.Parse(ConfigurationManager.AppSettings["AutoClear"].ToString());   // _connect.Brain Professional 
                 license = ConfigurationManager.AppSettings["License"].ToString();
             }
             catch (Exception ex)
             {
                 ToLog(ex.ToString());
-                throw new Exception("Ошибка чтения конфигурации!");
+                throw new Exception("Ошибка чтения конфигурации!" + ex.ToString());
             }
         }
         static void GetOrderNumber()
@@ -140,9 +156,48 @@ namespace BizUtil
             string[] lines;
             string fullPath;
 
+            fullPath = dmWorkFolder + "\\plu.txt";
             try
             {
-                fullPath = dmWorkFolder + "\\self.txt";
+                // PLU, дата производства
+                lines = System.IO.File.ReadAllLines(fullPath);
+                if (lines != null)
+                {
+                    plu = lines[0];
+                    if (String.IsNullOrEmpty(plu))
+                    {
+                        throw new Exception($"Файл {fullPath} не содержит номер PLU!");
+                    }
+                    string wrk = lines[1];
+                    if (String.IsNullOrEmpty(wrk))
+                    {
+                        throw new Exception($"Файл {fullPath} не содержит дату производства!");
+                    }
+                    // string dateString = "2024-12-10";
+                    if (wrk.Length>10) wrk=wrk.Substring(0,10);
+                    string format = "dd.MM.yyyy"; // HH:mm:ss";
+                    DateTime result;
+                    ToLog("DDD - " + wrk);
+                    if (DateTime.TryParseExact(wrk, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out result))
+                    {
+                        prodDate = result.ToString("ddMMyy");
+                        ToLog($"PLU: {plu}, Дата производства: {prodDate}");
+                    }
+                    else
+                    {
+                        throw new Exception($"Не удалось преобразовать дату производства! {wrk}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                ToLog(ex.ToString());
+                throw new Exception($"Ошибка чтения {fullPath}\n{ex.ToString()}");
+            }
+            fullPath = dmWorkFolder + "\\self.txt";
+            try 
+            { 
+                // номер заказа, GTIN
                 lines = System.IO.File.ReadAllLines(fullPath);
                 if (lines != null)
                 {
@@ -156,20 +211,16 @@ namespace BizUtil
                     {
                         throw new Exception($"Файл {fullPath} не содержит GTIN!");
                     }
-                    if(gtin.Length==14)
-                        gtin=gtin.Substring(0,13);
-                    ////-----------------------------------------------------
-                    //Configuration configuration = ConfigurationManager.OpenExeConfiguration(ConfigurationUserLevel.None);
-                    //configuration.AppSettings.Settings["CurrentGTIN"].Value = gtin;   // сохранение текущего GTIN
-                    //ConfigurationSectionCollection sections = configuration.Sections;
-                    ////-----------------------------------------------------
+                    if (gtin.Length == 14)
+                        gtin = gtin.Substring(0, 13);
+                   
                     ToLog($"Заказ: {orderNumber}, GTIN: {gtin}");
                 }
             }
             catch (Exception ex)
             {
                 ToLog(ex.ToString());
-                throw new Exception($"Ошибка чтения {dmWorkFolder}\\self.txt\n{ex.ToString()}");
+                throw new Exception($"Ошибка чтения {fullPath}\n{ex.ToString()}");
             }
         }
         static List<string> GetCodes()
@@ -212,12 +263,12 @@ namespace BizUtil
             if (codes[0].Length > 50)           // длинный криптохвост
             {
                 longCod = true;
-                sb.AppendLine("GL6E|GT61|GT62|GT63|");
+                sb.AppendLine("GL6E|GT61|GT62|GT63|GT64|");
             }
             else                                // короткий криптохвост    
             {
                 longCod = false;
-                sb.AppendLine("GL6E|GT61|GT62|");
+                sb.AppendLine("GL6E|GT61|GT62|GT64|");
             }
 
             try
@@ -231,7 +282,7 @@ namespace BizUtil
                         pos = codes[i].IndexOf("\u001d92");
                         s92 = codes[i].Substring(pos + 2);
 
-                        sb.AppendLine($"{i + 1}|{s21}|{s91}|{s92}|");
+                        sb.AppendLine($"{i + 1}|{s21}|{s91}|{s92}|{orderNumber}|");
                     }
                     else           // короткий криптохвост
                     {
@@ -239,7 +290,7 @@ namespace BizUtil
                         //pos = kMs[i].kod_KM.IndexOf("\u001d93");
                         s93 = codes[i].Substring(27);
 
-                        sb.AppendLine($"{i + 1}|{s21}|{s93}|");
+                        sb.AppendLine($"{i + 1}|{s21}|{s93}|{orderNumber}|");
                     }
                 }
                 ToLog($"Записано строк: {i}");
@@ -257,6 +308,9 @@ namespace BizUtil
             string password = "bizerba";
             string ftpUri = $"ftp://{ftpServer}/uniquePckData/codes.txt";
 
+            ToLog("UploadFile - "+content);
+
+
             Ping ping = new Ping();
             try
             {
@@ -272,11 +326,13 @@ namespace BizUtil
                 throw new Exception(ex.ToString());
 
             }
+            Console.WriteLine("Загрузка кодов маркировки...");
             try
             {
-                string tempFilePath = Path.GetTempFileName();
-                tempFilePath = tempFilePath.Replace(".tmp", ".txt");
-                System.IO.File.WriteAllText(tempFilePath, content, Encoding.ASCII);
+                //string tempFilePath = Path.GetTempFileName();
+                //tempFilePath = tempFilePath.Replace(".tmp", ".txt");
+                //ToLog($"Tempfile = {tempFilePath}");
+                //System.IO.File.WriteAllText(tempFilePath, content, Encoding.ASCII);
 
                 FtpWebRequest request = (FtpWebRequest)WebRequest.Create(ftpUri);
                 request.Method = WebRequestMethods.Ftp.UploadFile;
@@ -284,10 +340,13 @@ namespace BizUtil
                 request.UseBinary = true;
                 // request.UsePassive = true; // Настройте в зависимости от требований FTP-сервера
 
-                using (Stream fileStream = System.IO.File.OpenRead(tempFilePath))
+                //using (Stream fileStream = System.IO.File.OpenRead(tempFilePath))
+                using (Stream fileStream = System.IO.File.OpenRead(content))
+
                 using (Stream ftpStream = request.GetRequestStream())
                 {
                     fileStream.CopyTo(ftpStream);
+                    ToLog($"Файл отправлен на FTP {content} ");
                 }
             }
             catch (Exception ex)
@@ -354,7 +413,7 @@ namespace BizUtil
             try
             {
                 string jsonString = JsonSerializer.Serialize(weights);
-                string workFolder = Directory.GetCurrentDirectory();
+                string workFolder = "C:\\DIAR\\BizerbaCLient"; //Directory.GetCurrentDirectory();
                 //string docPath = dmWorkDir;
 
                 // Write the specified text asynchronously to a new file named "WriteTextAsync.txt".
@@ -372,7 +431,40 @@ namespace BizUtil
         }
         public static void ToLog(string str)
         {
-            System.IO.File.AppendAllText("BizUtil.log", DateTime.Now.ToString("\ndd-MM-yy hh:mm:ss    ") + str);
+            try
+            {
+                System.IO.File.AppendAllText($"BizUtil_{glpName}_{DateTime.Now.ToString("yy-MM-dd")}.log", DateTime.Now.ToString("\ndd-MM-yy HH:mm:ss    ") + str);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.ToString() +"\n Str="+str);
+            }
+            //--------------------------------------------------------
+            try
+            {
+                string directoryPath = ""; //  путь к папке
+                int daysOld = 7; // Файлы старше этого срока будут удалены
+
+                // Получаем все файлы в каталоге
+                string[] files = Directory.GetFiles(Directory.GetCurrentDirectory(), "BizUtil*.log");
+
+                foreach (string file in files)
+                {
+                    // Создаём объект FileInfo для получения метаданных файла
+                    FileInfo fi = new FileInfo(file);
+
+                    // Проверяем, старше ли дата создания файла заданного срока
+                    if (fi.CreationTime < DateTime.Now.AddDays(-daysOld))
+                    {
+                        //Console.WriteLine($"Файл {file} будет удалён.");
+                        System.IO.File.Delete(file); // Удаляем файл
+                    }
+                }
+            }catch (Exception ex) 
+            { 
+                Console.WriteLine(ex.ToString());
+            }
+            //--------------------------------------------------------
         }
 
         public static int GetCheckDigit(string str)
@@ -401,13 +493,19 @@ namespace BizUtil
 
             return (check);
         }
-        static async void ClearBuffer()
+        static async Task ClearBuffer()
         {
+            string request;
             HttpClient client = new HttpClient();
 
-            // базовый адрес для запросов - выключить уникальные данные
-            client.BaseAddress = new Uri($"http://{brain2Ip}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|0&timeout=200");
-            using HttpResponseMessage response = await client.GetAsync("resource");
+            Console.WriteLine("Очистка буфера кодов маркировки...");
+           
+            // выключить уникальные данные
+             await CodesOff();
+            /*request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|0&timeout=200";
+            ToLog("1 - " + request);
+            //client.BaseAddress = new Uri($"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|0&timeout=200");
+            using HttpResponseMessage response = await client.GetAsync(request);
             if (response.IsSuccessStatusCode)              // Проверяем успешность ответа
             {
                 string responseBody = await response.Content.ReadAsStringAsync();
@@ -418,14 +516,17 @@ namespace BizUtil
                 string errString = $"ClearBuffer Codes Off Ошибка: {response.StatusCode} - {response.ReasonPhrase}";
                 throw new Exception(errString);
             }
+            */
             // очистить уникальные данные
-            client.BaseAddress = new Uri($"http://{brain2Ip}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XX13&timeout=200");
-            using HttpResponseMessage response2 = await client.GetAsync("resource");
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XX13&timeout=200";
+            ToLog("2 - " + request);
+
+            using HttpResponseMessage response2 = await client.GetAsync(request);
 
             if (response2.IsSuccessStatusCode)
             {
                 string response2Body = await response2.Content.ReadAsStringAsync();
-                ToLog("ClearBuffer Clear Codes: " + response2Body);
+                ToLog("Очистка буфера - " + response2Body);
             }
             else
             {
@@ -434,20 +535,109 @@ namespace BizUtil
             }
 
             // включить уникальные данные
-            client.BaseAddress = new Uri($"http://{brain2Ip}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|1&timeout=200");
-            using HttpResponseMessage response3 = await client.GetAsync("resource");
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|1&timeout=200";
+            ToLog("3 - " + request);
+            
+            using HttpResponseMessage response3 = await client.GetAsync(request);
 
             if (response3.IsSuccessStatusCode)
             {
                 string responseBody = await response3.Content.ReadAsStringAsync();
-                ToLog("ClearBuffer Codes On: " + responseBody);
+                ToLog("Включение кодов - " + responseBody);
             }
             else
             {
                 string errString = $"ClearBuffer Codes On Ошибка: {response3.StatusCode} - {response3.ReasonPhrase}";
                 throw new Exception(errString);
             }
+            // установка PLU                                                                        A!XV00|GL19|1|LX02
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XV00|GL19|{plu}|LX02&timeout=200";
+            ToLog("4 - " + request);
+            
+            using HttpResponseMessage response4 = await client.GetAsync(request);
+
+            if (response4.IsSuccessStatusCode)
+            {
+                string responseBody = await response4.Content.ReadAsStringAsync();
+                ToLog("Установка PLU - " + responseBody);
+            }
+            else
+            {
+                string errString = $"ClearBuffer set PLU Ошибка: {response4.StatusCode} - {response4.ReasonPhrase}";
+                throw new Exception(errString);
+            }
+            // установка даты производства
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GL06|{prodDate}&timeout=200";
+            ToLog("5 - " + request);
+            
+            using HttpResponseMessage response5 = await client.GetAsync(request);
+
+            if (response5.IsSuccessStatusCode)
+            {
+                string responseBody = await response5.Content.ReadAsStringAsync();
+                ToLog("Установка даты производства - " + responseBody);
+            }
+            else
+            {
+                string errString = $"ClearBuffer Send prodDate Ошибка: {response5.StatusCode} - {response5.ReasonPhrase}";
+                throw new Exception(errString);
+            }
+            // установка номера заказа      GL55 - batch number = orderNumber   
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GL55|{orderNumber}&timeout=200";
+            ToLog("6 - " + request);
+
+            using HttpResponseMessage response6 = await client.GetAsync(request);
+
+            if (response6.IsSuccessStatusCode)
+            {
+                string responseBody = await response6.Content.ReadAsStringAsync();
+                ToLog("Установка номера заказа - "  + responseBody);
+            }
+            else
+            {
+                string errString = $"ClearBuffer Send orderNumber Ошибка: {response6.StatusCode} - {response6.ReasonPhrase}";
+                throw new Exception(errString);
+            }
+            // обнулить Total1     XW07|1 - 1 - total1  
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XW07|1&timeout=200";
+            ToLog("7 - " + request);
+
+            using HttpResponseMessage response7 = await client.GetAsync(request);
+
+            if (response7.IsSuccessStatusCode)
+            {
+                string responseBody = await response7.Content.ReadAsStringAsync();
+                ToLog("Сброс суммы1 - " + responseBody);
+            }
+            else
+            {
+                string errString = $"ClearBuffer Clear Total1 Ошибка: {response7.StatusCode} - {response7.ReasonPhrase}";
+                throw new Exception(errString);
+            }
+
         }
+        //--- выключить уникальные данные -------------------
+        static async Task CodesOff()
+        {
+            string request;
+            HttpClient client = new HttpClient();
+
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|0&timeout=200";
+            ToLog("1 - " + request);
+
+            using HttpResponseMessage response = await client.GetAsync(request);
+            if (response.IsSuccessStatusCode)              // Проверка успешности ответа
+            {
+                string responseBody = await response.Content.ReadAsStringAsync();
+                ToLog("Выключение кодов - " + responseBody);
+            }
+            else
+            {
+                string errString = $"Codes Off Ошибка: {response.StatusCode} - {response.ReasonPhrase}";
+                throw new Exception(errString);
+            }
+        }
+        //-------------------------------------------------
         
     }
 }

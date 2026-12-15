@@ -37,12 +37,12 @@ namespace BizUtil
 
                         msgstring += ($"Name: {CaptureData?.articleName}\n");
                         msgstring += ($"Number: {CaptureData?.articleNumber}\n");
-                        msgstring += ($"Weight: {Convert.ToInt32(CaptureData?.actualNetWeight?.value * 1000)}\n");
+                        msgstring += ($"Weight: {Convert.ToInt32(CaptureData?.printedNetWeight?.value * 1000)}\n");
                         msgstring += ($"ErrFlag: {CaptureData?.error.flag}\n");
                         
                         
 
-                        NetWeight = Convert.ToInt32(CaptureData?.actualNetWeight?.value * 1000);
+                        NetWeight = Convert.ToInt32(CaptureData?.printedNetWeight?.value * 1000);
 
                         if (CaptureData?.customFields != null)
                         {
@@ -52,19 +52,24 @@ namespace BizUtil
                                 if (cf.name == "BARCODE")
                                 {
                                     MCode = cf.value;
+                                    
+                                    //MCode = MCode.Replace("\\", $"\\\\");
+                                    //string repl = "\"";
+                                    //MCode = MCode.Replace("\"", $"\\\"");
+
                                     OutData.Add(new PackageCaptureData(NetWeight, MCode));
                                                                     }
-                                if (cf.name == "GTIN")
+                                if (cf.name == "ORDER")
                                 {
                                     
-                                    msgstring += ($"GTIN: {cf.value}\n");
+                                    msgstring += ($"ORDER: {cf.value}\n");
                                 }
                             }
 
                         }
                     }
-                    Program.ToLog($"ExtractCaptureData: считано записей {OutData.Count()}");
-                    Program.ToLog(msgstring);
+                   // Program.ToLog($"ExtractCaptureData: считано записей {OutData.Count()}");
+                    //Program.ToLog(msgstring);
                     return OutData;
                 }
                 return null;
@@ -80,25 +85,34 @@ namespace BizUtil
             string bearerToken = "";
             var postData = new
             {
-                userName = "bizuser",       // Администратор
-                password = "bizerba"        // 12345678
+                userName = "Администратор",  //    Kuzminki "ivan",       // 
+                password = "1"               //    Kuzminki "ivan1234"        // 12345678
             };
-            HttpClient client = new HttpClient();
+            //-------------------------Certificate-----------------
+            var handler = new HttpClientHandler();
+            handler.ServerCertificateCustomValidationCallback = (message, cert, chain, sslPolicyErrors) => true;
+            Console.WriteLine($"Устанавливается соединение с сервером {Program.ftpServer}");
+            //-------------------------Certificate-----------------
+            HttpClient client = new HttpClient(handler);
             ///client.BaseAddress = new Uri( _serviceUrl);   /// ++++++++++++++++++
             // получение токена
             var json = System.Text.Json.JsonSerializer.Serialize(postData);
             var content = new StringContent(json, Encoding.UTF8, "application/json");
-            var url = $"http://{Program.brain2Ip}:9997/api/v1/token";
+            var url = $"https://{Program.brain2Ip}:{Program.brain2Port}/api/v1/token";
             ///var url = "token";  ///++++++++++++++++++++++
+            ToLog(url);
 
-
+           // Program.ToLog("GetCaptureData(), before PostAsync");
             HttpResponseMessage response = await client.PostAsync(url, content);
+
+           // Program.ToLog("GetCaptureData(), after PostAsync");
 
             if (response.IsSuccessStatusCode)
             {
                 json = await response.Content.ReadAsStringAsync();
                 BizResponse bizResponse = JsonSerializer.Deserialize<BizResponse>(json);
-                bearerToken = bizResponse.token;
+                bearerToken =  bizResponse.token;
+                ToLog($"GetCaptureData()   token: {bearerToken}");  
             }
             else
             {
@@ -106,26 +120,48 @@ namespace BizUtil
             }
             // получение данных из capture
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+            //Program.ToLog($"GetCaptureData()  before GetAsync");
+            Console.WriteLine($"Получение данных с устройства {Program.ftpServer} ...."); 
+            //using HttpResponseMessage response2 = await client.GetAsync($"http://{Program.brain2Ip}:9997/api/v1/package-records?packageType=singlePackage&take=20&sort=timestamp-");
+            ToLog($"https0/://{Program.brain2Ip}:{Program.brain2Port}/api/v1/package-records?take=1000&orderNumber={Program.orderNumber}&sort=timestamp-");
+           // 14-07-26  HttpResponseMessage response2 = await client.GetAsync($"http://{Program.brain2Ip}:{Program.brain2Port}/api/v1/package-records?packageType=singlePackage&take=1000&?orderNumber={Program.orderNumber}&sort=timestamp-");
 
-            using HttpResponseMessage response2 = await client.GetAsync($"http://{Program.brain2Ip}:9997/api/v1/package-records?packageType=singlePackage&take=20&sort=timestamp-");
+            HttpResponseMessage response2 = await client.GetAsync($"https://{Program.brain2Ip}:{Program.brain2Port}/api/v1/package-records?take=1000&orderNumber={Program.orderNumber}&sort=timestamp-");
             ///++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
             //using HttpResponseMessage response2 = await client.GetAsync("package-records?packageType=singlePackage&take=20&sort=timestamp-");
 
             if (response2.IsSuccessStatusCode)
             {
+                //Program.ToLog($"GetCaptureData()  data got");
                 outString = await response2.Content.ReadAsStringAsync();
                 string wstr = "u001D";
                 outString = outString.Replace("@1D",$"\\{wstr}");   // строка из capture содержит кривой <GS>  
-                Program.ToLog("GetCaptureData()");
+                //string repl = "\"";
+                //outString = outString.Replace("\"", $"\\{repl}");
+             //Program.ToLog($"GetCaptureData()   Outstring={outString}");
             }
             else
             {
-                string errString =  $"GetCaptureData(): ошибка при получении данных capture ({response2.StatusCode})!";
+                string errString =  $"GetCaptureData(): ошибка при получении данных `capture ({response2.StatusCode})!";
                 throw new Exception(errString);
             }
+            //Program.ToLog("GetCaptureData()   before return");
             return outString;
         }
+
+        public static void ToLog(string str)
+        {
+            try
+            {
+                System.IO.File.AppendAllText("BizUtil2.log", DateTime.Now.ToString("\ndd-MM-yy hh:mm:ss    ") + str);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.ToString() + "\n Str=" + str);
+            }
+        }
     }
+
 
     //----------------------------------------------------
     public class CaptureData
@@ -134,7 +170,7 @@ namespace BizUtil
         // public int TemperatureCelsius { get; set; }
         public string? articleName { get; set; }
         public string? articleNumber { get; set; }
-        public actualNetWeight? actualNetWeight { get; set; }
+        public printedNetWeight? printedNetWeight { get; set; }
         public IList<customFields>? customFields { get; set; }
         public error error { get; set; }
     }
@@ -143,7 +179,7 @@ namespace BizUtil
         public string? none { get; set; }
         public int flag { get; set; }
     }
-    public class actualNetWeight
+    public class printedNetWeight
     {
         public decimal? value { get; set; }
         public int decimalPlaces { get; set; }
