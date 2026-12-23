@@ -1,0 +1,25 @@
+21.12.2026 9:03:19
+http://192.168.10.163:2020/ConnectService/json/SendMessage?connectName=GLP-1&message=A!WV1A|PD00|KG;-3;1293|WL03|3|GL19|48975|LX02&timeout=200
+21.12.2026 9:03:21
+Socket Error # 10061
+Connection refused.
+21.12.2026 10:04:48
+http://192.168.10.163:2020/ConnectService/json/SendMessage?connectName=GLP-1&message=A!WV1A|PD00|KG;-3;0|WL03|0|GL19|48975|LX02&timeout=200
+21.12.2026 10:04:50
+Socket Error # 10061
+Connection refused.
+21.12.2026 10:04:52
+http://192.168.10.163:2020/ConnectService/json/SendMessage?connectName=GLP-1&message=A!WV1A|PD00|KG;-3;0|WL03|0|GL19|48975|LX02&timeout=200
+21.12.2026 10:04:54
+Socket Error # 10061
+Connection refused.
+21.12.2026 10:15:09
+http://192.168.10.163:2020/ConnectService/json/SendMessage?connectName=GLP-1&message=A!WV1A|PD00|KG;-3;4140|WL03|9|GL19|99172|LX02&timeout=200
+21.12.2026 10:15:11
+Socket Error # 10061
+Connection refused.
+21.12.2026 10:15:14
+http://192.168.10.163:2020/ConnectService/json/SendMessage?connectName=GLP-1&message=A!WV1A|PD00|KG;-3;4140|WL03|9|GL19|99172|LX02&timeout=200
+21.12.2026 10:15:16
+Socket Error # 10061
+Connection refused.

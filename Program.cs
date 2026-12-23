@@ -56,12 +56,12 @@ namespace BizUtil
                 //ToLog("Старт программы");
                 //ToLog("GetConfiguration");
                 GetConfiguration();
-                ToLog("Старт программы\nGetOrderNumber");
+                ToLog("*** Старт программы *** GetOrderNumber");
                 GetOrderNumber();
 
                 if (args[0] == "-put")  // отправка кодов
                 {
-                    ToLog("GetCodes");
+                    //ToLog("GetCodes");
                     //codes = GetCodes();
 
                     //if (codes != null)
@@ -74,7 +74,7 @@ namespace BizUtil
 
                         if (autoClear) await ClearBuffer();  // _connect.BRAIN Professional ?
 
-                            ToLog("UploadFile");
+                            //ToLog("UploadFile");
                             UploadFile(fileContext);
                     //CodesOn();
                      //   }
@@ -86,37 +86,34 @@ namespace BizUtil
                     if (license == "Capture")  // 
                     {
                         //----------------------------------------------------------                        //string fileName = "CaptureData2.json";
-
                         //using (FileStream fileStream = System.IO.File.OpenRead(fileName))
                         //{
                         //    Encoding encoding = Encoding.UTF8;
-
                         //    using (StreamReader streamReader = new StreamReader(fileStream, encoding))
                         //    result = streamReader.ReadToEnd();  // Читать поток и конвертировать его в строку
                         //    string wstr = "u001D";
                         //    result = result.Replace("@1D", $"\\{wstr}");
                         //}
-
                         //----------------------------------------------------------
                         CaptureService captureService = new CaptureService($"http://{Program.brain2Ip}:9997/api/v1/");
                         ToLog($"GetCaptureData {Program.brain2Ip}" );
                         var result = await captureService.GetCaptureData();//.ToString();
                         Thread.Sleep(1000);
                         ToLog($"result.length = {result.ToString().Length}\n {result.ToString()}");
-                        if (result.ToString().Length > 50)
+                        //if (result.ToString().Length > 50)
                             weights = captureService.ExtractCaptureData(result.ToString());
-                        else throw new Exception("GetCaptureData: ошибка получения данных!");
+                        //else throw new Exception("GetCaptureData: Записей не найдено!");
                     }
                     else            // 2DB
                     {
                         ToLog("GetWeightData");
                         weights = GetWeightData();
                     }
-                    if(weights.Count > 0)
-                    {
+                    //if(weights.Count > 0)
+                    //{
                         SaveJson(weights);
                         ToLog($"SaveJson: сохранено записей {weights.Count()}");
-                    }
+                    //}
                     await CodesOff();
                 }
             }
@@ -130,8 +127,8 @@ namespace BizUtil
         {
             try
             {
-                bcsConnectionString = ConfigurationManager.ConnectionStrings["Bct2DbConnection"].ConnectionString;
-                dmConnectionString = ConfigurationManager.ConnectionStrings["DmDbConnection"].ConnectionString;
+                //bcsConnectionString = ConfigurationManager.ConnectionStrings["Bct2DbConnection"].ConnectionString;
+                //dmConnectionString = ConfigurationManager.ConnectionStrings["DmDbConnection"].ConnectionString;
                 ftpServer = ConfigurationManager.AppSettings["FtpServer"].ToString();
                 ftpPort = ConfigurationManager.AppSettings["FtpPort"].ToString();
                 dmQuery = ConfigurationManager.AppSettings["DmQuery"].ToString();
@@ -346,7 +343,7 @@ namespace BizUtil
                 using (Stream ftpStream = request.GetRequestStream())
                 {
                     fileStream.CopyTo(ftpStream);
-                    ToLog($"Файл отправлен на FTP {content} ");
+                    ToLog($"Файл {content} загружен на {glpName} ({ftpServer})");
                 }
             }
             catch (Exception ex)
@@ -413,7 +410,7 @@ namespace BizUtil
             try
             {
                 string jsonString = JsonSerializer.Serialize(weights);
-                string workFolder = "C:\\DIAR\\BizerbaCLient"; //Directory.GetCurrentDirectory();
+                string workFolder = dmWorkFolder.Replace("DIARMARK", "BizerbaCLient"); //  "C:\\DIAR\\BizerbaCLient"; //Directory.GetCurrentDirectory();
                 //string docPath = dmWorkDir;
 
                 // Write the specified text asynchronously to a new file named "WriteTextAsync.txt".
@@ -535,7 +532,7 @@ namespace BizUtil
             }
 
             // включить уникальные данные
-            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|1&timeout=200";
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|1&timeout=600";
             ToLog("3 - " + request);
             
             using HttpResponseMessage response3 = await client.GetAsync(request);
@@ -551,7 +548,7 @@ namespace BizUtil
                 throw new Exception(errString);
             }
             // установка PLU                                                                        A!XV00|GL19|1|LX02
-            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XV00|GL19|{plu}|LX02&timeout=200";
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XV00|GL19|{plu}|LX02&timeout=600";
             ToLog("4 - " + request);
             
             using HttpResponseMessage response4 = await client.GetAsync(request);
@@ -567,7 +564,7 @@ namespace BizUtil
                 throw new Exception(errString);
             }
             // установка даты производства
-            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GL06|{prodDate}&timeout=200";
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GL06|{prodDate}&timeout=600";
             ToLog("5 - " + request);
             
             using HttpResponseMessage response5 = await client.GetAsync(request);
@@ -583,7 +580,7 @@ namespace BizUtil
                 throw new Exception(errString);
             }
             // установка номера заказа      GL55 - batch number = orderNumber   
-            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GL55|{orderNumber}&timeout=200";
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GL55|{orderNumber}&timeout=600";
             ToLog("6 - " + request);
 
             using HttpResponseMessage response6 = await client.GetAsync(request);
@@ -598,22 +595,22 @@ namespace BizUtil
                 string errString = $"ClearBuffer Send orderNumber Ошибка: {response6.StatusCode} - {response6.ReasonPhrase}";
                 throw new Exception(errString);
             }
-            // обнулить Total1     XW07|1 - 1 - total1  
-            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XW07|1&timeout=200";
-            ToLog("7 - " + request);
+            //// обнулить Total2     XW07|2 - 2 - total2  - 18-12-2026 - велено убрать
+            //request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!XW07|2&timeout=600";
+            //ToLog("7 - " + request);
 
-            using HttpResponseMessage response7 = await client.GetAsync(request);
+            //using HttpResponseMessage response7 = await client.GetAsync(request);
 
-            if (response7.IsSuccessStatusCode)
-            {
-                string responseBody = await response7.Content.ReadAsStringAsync();
-                ToLog("Сброс суммы1 - " + responseBody);
-            }
-            else
-            {
-                string errString = $"ClearBuffer Clear Total1 Ошибка: {response7.StatusCode} - {response7.ReasonPhrase}";
-                throw new Exception(errString);
-            }
+            //if (response7.IsSuccessStatusCode)
+            //{
+            //    string responseBody = await response7.Content.ReadAsStringAsync();
+            //    ToLog("Сброс суммы1 - " + responseBody);
+            //}
+            //else
+            //{
+            //    string errString = $"ClearBuffer Clear Total1 Ошибка: {response7.StatusCode} - {response7.ReasonPhrase}";
+            //    throw new Exception(errString);
+            //}
 
         }
         //--- выключить уникальные данные -------------------
@@ -622,7 +619,7 @@ namespace BizUtil
             string request;
             HttpClient client = new HttpClient();
 
-            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|0&timeout=200";
+            request = $"http://{connectServiceIp}:2020/ConnectService/json/SendMessage?connectName={glpName}&message=A!GW7D|0&timeout=600";
             ToLog("1 - " + request);
 
             using HttpResponseMessage response = await client.GetAsync(request);
